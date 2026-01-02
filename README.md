@@ -79,6 +79,27 @@ Or integrate the endpoint into your existing backend. The server receives POST r
 }
 ```
 
+## Server Configuration
+
+Before showing the confirmation dialog, the client fetches server configuration:
+
+```
+GET /renpy-error/config
+```
+
+Response:
+```json
+{
+  "status": "ok",
+  "max_payload_size": 512000,
+  "max_text_size": 204800
+}
+```
+
+If the server is unavailable, the user won't be prompted to send a report (logged silently).
+
+The server also validates payload size and rejects oversized reports (HTTP 413).
+
 ## Server Response
 
 The server can return a custom message to display to the user:
@@ -112,23 +133,33 @@ The `.save` file can be copied to the game's save directory to reproduce the exa
 ## How It Works
 
 1. When an exception occurs, the handler intercepts it
-2. User sees confirmation dialog: "An error occurred. Send report to developer?"
-3. If confirmed:
+2. Client checks server availability (`GET /renpy-error/config`)
+3. If server unavailable: skip silently, show standard error screen
+4. If server available: user sees confirmation dialog
+5. If confirmed:
    - Game state is force-saved to a temporary slot
-   - Report is assembled with traceback, save data, and metadata
+   - Report is assembled with traceback, save data, and metadata (respecting server limits)
    - Report is sent to your server
    - Server response is displayed to user
-4. Standard Ren'Py error screen is shown
+6. Standard Ren'Py error screen is shown
 
 ## Configuration Options
+
+### Client (error_reporter.rpy)
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ERROR_REPORT_ENDPOINT` | `http://127.0.0.1:8000/renpy-error` | Server URL |
 | `ERROR_REPORT_INCLUDE_SAVE_DATA` | `True` | Include save file in report |
 | `ERROR_REPORT_SEND_IN_DEV` | `True` | Send reports in developer mode |
-| `ERROR_REPORT_MAX_TEXT` | `204800` | Max bytes for log/traceback |
 | `ERROR_REPORT_DEBUG` | `False` | Print debug info to console |
+
+### Server (server.py)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MAX_PAYLOAD_SIZE` | `512000` | Max total report size (bytes) |
+| `MAX_TEXT_SIZE` | `204800` | Max size for logs/traceback (bytes) |
 
 ## Requirements
 

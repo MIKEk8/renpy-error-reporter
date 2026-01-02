@@ -18,6 +18,27 @@ REPORTS_DIR = "reports"
 
 
 class ReportHandler(BaseHTTPRequestHandler):
+    # Server configuration (sent to clients)
+    MAX_PAYLOAD_SIZE = 500 * 1024  # 500 KB max report size
+    MAX_TEXT_SIZE = 200 * 1024     # 200 KB max for logs/traceback
+
+    def do_GET(self):
+        """Return server configuration for clients."""
+        if self.path != "/renpy-error/config":
+            self.send_error(404, "Not Found")
+            return
+
+        config = {
+            "status": "ok",
+            "max_payload_size": self.MAX_PAYLOAD_SIZE,
+            "max_text_size": self.MAX_TEXT_SIZE,
+        }
+
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(config).encode("utf-8"))
+
     def do_POST(self):
         if self.path != "/renpy-error":
             self.send_error(404, "Not Found")
@@ -26,6 +47,10 @@ class ReportHandler(BaseHTTPRequestHandler):
         content_length = int(self.headers.get("Content-Length", 0))
         if content_length == 0:
             self.send_error(400, "Empty body")
+            return
+
+        if content_length > self.MAX_PAYLOAD_SIZE:
+            self.send_error(413, f"Payload too large. Max: {self.MAX_PAYLOAD_SIZE} bytes")
             return
 
         body = self.rfile.read(content_length)

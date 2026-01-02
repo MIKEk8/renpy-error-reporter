@@ -23,11 +23,11 @@ init -1 python:
     # Send reports in developer mode (config.developer == True)
     ERROR_REPORT_SEND_IN_DEV = True
 
-    # Maximum text size for logs/traceback (bytes)
-    ERROR_REPORT_MAX_TEXT = 200 * 1024
-
     # Enable debug output to console
     ERROR_REPORT_DEBUG = False
+
+    # Server config (fetched at runtime)
+    _er_server_config = None
 
     # === HELPER FUNCTIONS ===
 
@@ -35,6 +35,34 @@ init -1 python:
         """Debug logging."""
         if ERROR_REPORT_DEBUG:
             print("[ERROR_REPORTER] " + str(msg))
+
+    def _er_fetch_server_config():
+        """
+        Fetch configuration from server.
+        Returns config dict or None if server unavailable.
+        """
+        global _er_server_config
+
+        config_url = ERROR_REPORT_ENDPOINT + "/config"
+        _er_log("Fetching server config from " + config_url)
+
+        try:
+            req = urllib.request.Request(config_url, method="GET")
+            resp = urllib.request.urlopen(req, timeout=3)
+            data = resp.read().decode("utf-8")
+            _er_server_config = json.loads(data)
+            _er_log("Server config: " + str(_er_server_config))
+            return _er_server_config
+        except Exception as e:
+            _er_log("Server unavailable: " + repr(e))
+            _er_server_config = None
+            return None
+
+    def _er_get_max_text_size():
+        """Get max text size from server config or use default."""
+        if _er_server_config and "max_text_size" in _er_server_config:
+            return _er_server_config["max_text_size"]
+        return 200 * 1024  # Default fallback
 
     def _er_show_confirm(message):
         """Shows confirmation dialog. Returns True/False."""
@@ -72,10 +100,12 @@ init -1 python:
                 pass
             print(f"[ERROR_REPORTER] {message}")
 
-    def _er_safe_read_text(path, max_size=ERROR_REPORT_MAX_TEXT):
+    def _er_safe_read_text(path, max_size=None):
         """Safely read text file with size limit."""
         if not path:
             return None
+        if max_size is None:
+            max_size = _er_get_max_text_size()
         try:
             with open(path, "rb") as f:
                 data = f.read(max_size)
@@ -275,6 +305,12 @@ init -1 python:
 
         if is_dev and not ERROR_REPORT_SEND_IN_DEV:
             _er_log("Skipping send (dev mode)")
+            return False
+
+        # Check server availability and get config
+        server_config = _er_fetch_server_config()
+        if server_config is None:
+            _er_log("Server unavailable - not offering to send report")
             return False
 
         # Ask for permission
